@@ -86,23 +86,28 @@ void chip8_decode(CHIP8 *c8) {
             memset(c8->gfx, 0, sizeof(c8->gfx));
             c8->pc += 2;
             break;
+
         case 0x00EE:
             c8->pc = c8->stack[c8->sp];
             c8->sp -= 1;
             break;
+
         default:
-            printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+            c8->pc = c8->opcode & 0x0FFF;
             break;
         }
+
         break;
     }
     case 0x1000:
         c8->pc = c8->opcode & 0x0FFF;
         break;
+
     case 0x2000:
         c8->stack[c8->sp++] = c8->pc + 2;
         c8->pc              = c8->opcode & 0x0FFF;
         break;
+
     case 0x3000:
         if (c8->V[(c8->opcode & 0x0F00) >> 8] == (c8->opcode & 0x00FF)) {
             c8->pc += 4;
@@ -110,34 +115,133 @@ void chip8_decode(CHIP8 *c8) {
         }
         c8->pc += 2;
         break;
+
+    case 0x4000:
+        if (c8->V[(c8->opcode & 0x0F00) >> 8] != (c8->opcode & 0x00FF)) {
+            c8->pc += 4;
+            break;
+        }
+        c8->pc += 2;
+        break;
+
+    case 0x5000:
+        if (c8->V[(c8->opcode & 0x0F00) >> 8] == c8->V[(c8->opcode & 0x00F0) >> 4]) {
+            c8->pc += 4;
+            break;
+        }
+        c8->pc += 2;
+        break;
+
     case 0x6000:
         c8->V[(c8->opcode & 0x0F00) >> 8] = c8->opcode & 0x00FF;
         c8->pc += 2;
         break;
+
     case 0x7000:
         c8->V[(c8->opcode & 0x0F00) >> 8] += c8->opcode & 0x00FF;
         c8->pc += 2;
         break;
+
     case 0x8000: {
-        switch (c8->opcode) {
-        case 0x8000:
-            c8->V[(c8->opcode & 0x0F00) >> 8] = c8->V[(c8->opcode & 0x00F0) >> 4];
+        unsigned char *VX = c8->V + ((c8->opcode & 0x0F00) >> 8);
+        unsigned char *VY = c8->V + ((c8->opcode & 0x00F0) >> 4);
+        switch (c8->opcode & 0x000F) {
+
+        case 0x0000:
+            *VX = *VY;
             c8->pc += 2;
             break;
+
+        case 0x0001:
+            *VX |= *VY;
+            c8->pc += 2;
+            break;
+
+        case 0x0002:
+            *VX &= *VY;
+            c8->pc += 2;
+            break;
+
+        case 0x0003:
+            *VX ^= *VY;
+            c8->pc += 2;
+            break;
+
+        case 0x0004: {
+            int s = *VX + *VY;
+
+            if (s > 255)
+                c8->V[0xF] = 1;
+
+            *VX = s & 0xFF;
+            c8->pc += 2;
+            break;
+        }
+
+        case 0x0005: {
+            int s = *VX - *VY;
+
+            if (s > 0)
+                c8->V[0xF] = 1;
+
+            *VX = s & 0xFF;
+            c8->pc += 2;
+            break;
+        }
+
+        case 0x0006:
+            c8->V[0xF] = *VX & 1;
+            *VX >>= 1;
+            c8->pc += 2;
+            break;
+
+        case 0x0007: {
+            int s = *VY - *VX;
+
+            if (s > 0)
+                c8->V[0xF] = 1;
+
+            *VX = s & 0xFF;
+            c8->pc += 2;
+            break;
+        }
+
+        case 0x000E:
+            c8->V[0xF] = *VX & 0x80;
+            *VX <<= 1;
+            c8->pc += 2;
+            break;
+
         default:
             printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
             break;
         }
+
         break;
     }
+
+    case 0x9000:
+        if (c8->V[(c8->opcode & 0x0F00) >> 8] != c8->V[(c8->opcode & 0x00F0) >> 4]) {
+            c8->pc += 4;
+            break;
+        }
+        c8->pc += 2;
+        break;
+
     case 0xA000:
         c8->I = c8->opcode & 0x0FFF;
         c8->pc += 2;
         break;
+
+    case 0xB000:
+        c8->pc = c8->opcode & 0x0FFF + c8->V[0];
+        break;
+
     case 0xC000:
         c8->V[(c8->opcode & 0x0F00) >> 8] = (rand() & 0xFF) & (c8->opcode & 0x00FF);
         c8->pc += 2;
         break;
+
     case 0xD000: {
         unsigned char x      = c8->V[(c8->opcode & 0x0F00) >> 8];
         unsigned char y      = c8->V[(c8->opcode & 0x00F0) >> 4];
@@ -159,6 +263,36 @@ void chip8_decode(CHIP8 *c8) {
         }
         c8->draw = 1;
         c8->pc += 2;
+        break;
+    }
+
+    case 0xE000: {
+        switch (c8->opcode & 0x00FF) {
+        case 0x009E:
+            c8->pc += 2;
+            break;
+
+        case 0x00A1:
+            c8->pc += 2;
+            break;
+
+        default:
+            printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+            break;
+        }
+        break;
+    }
+
+    case 0xF000: {
+        switch (c8->opcode & 0x00FF) {
+        case 0x0007:
+            c8->pc += 2;
+            break;
+
+        default:
+            printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+            break;
+        }
         break;
     }
 
