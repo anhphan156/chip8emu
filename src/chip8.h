@@ -21,9 +21,12 @@ typedef struct {
 
     unsigned char key[16];
 
+    unsigned char draw;
+
 } CHIP8;
 
 void chip8_init(CHIP8 *c8);
+void chip8_exit(CHIP8 *c8);
 void chip8_emulate(CHIP8 *c8);
 
 #endif

@@ -1,5 +1,12 @@
 #include "chip8.h"
+#include <fcntl.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 unsigned char chip8_fontset[80] = {
     0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
@@ -20,11 +27,15 @@ unsigned char chip8_fontset[80] = {
     0xF0, 0x80, 0xF0, 0x80, 0x80  // F
 };
 
+void           chip8_decode(CHIP8 *);
+unsigned char *chip8_program_load(size_t *);
+
 void chip8_init(CHIP8 *c8) {
     c8->pc     = 0x200;
     c8->opcode = 0;
     c8->I      = 0;
     c8->sp     = 0;
+    c8->draw   = 0;
 
     // clear stack
     memset(c8->stack, 0, sizeof(c8->stack));
@@ -39,12 +50,18 @@ void chip8_init(CHIP8 *c8) {
     memset(c8->memory, 0, sizeof(c8->memory));
 
     // load fontset
-    for (int i = 0; i < 80; ++i)
+    for (int i = 0; i < 80; i++)
         c8->memory[i] = chip8_fontset[i];
 
     // load program
-    //   for (int i = 0; i < buffer_size; ++i)
-    // c8->memory[i + 512] = buffer[i];
+    size_t         buffer_size;
+    unsigned char *source = chip8_program_load(&buffer_size);
+    if (buffer_size > 4096 - 512) {
+        printf("Program is larger than memory");
+    }
+    for (int i = 0; i < buffer_size; i++)
+        c8->memory[i + 512] = source[i];
+    munmap(source, buffer_size);
 
     // clear timers
     c8->delay_timer = 0;
@@ -52,15 +69,127 @@ void chip8_init(CHIP8 *c8) {
 }
 
 void chip8_emulate(CHIP8 *c8) {
-    // fetch
     c8->opcode = c8->memory[c8->pc] << 8 | c8->memory[c8->pc + 1];
-    // decode
-    // execute
 
-    // update timers
+    // printf("PC = 0x%X -- OP = 0x%X\n", c8->pc, c8->opcode);
+    chip8_decode(c8);
+
     if (c8->delay_timer > 0)
         c8->delay_timer -= 1;
 }
 
 void chip8_decode(CHIP8 *c8) {
+    switch (c8->opcode & 0xF000) {
+    case 0x0000: {
+        switch (c8->opcode) {
+        case 0x00E0:
+            memset(c8->gfx, 0, sizeof(c8->gfx));
+            c8->pc += 2;
+            break;
+        case 0x00EE:
+            c8->pc = c8->stack[c8->sp];
+            c8->sp -= 1;
+            break;
+        default:
+            printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+            break;
+        }
+        break;
+    }
+    case 0x1000:
+        c8->pc = c8->opcode & 0x0FFF;
+        break;
+    case 0x2000:
+        c8->stack[c8->sp++] = c8->pc + 2;
+        c8->pc              = c8->opcode & 0x0FFF;
+        break;
+    case 0x3000:
+        if (c8->V[(c8->opcode & 0x0F00) >> 8] == (c8->opcode & 0x00FF)) {
+            c8->pc += 4;
+            break;
+        }
+        c8->pc += 2;
+        break;
+    case 0x6000:
+        c8->V[(c8->opcode & 0x0F00) >> 8] = c8->opcode & 0x00FF;
+        c8->pc += 2;
+        break;
+    case 0x7000:
+        c8->V[(c8->opcode & 0x0F00) >> 8] += c8->opcode & 0x00FF;
+        c8->pc += 2;
+        break;
+    case 0x8000: {
+        switch (c8->opcode) {
+        case 0x8000:
+            c8->V[(c8->opcode & 0x0F00) >> 8] = c8->V[(c8->opcode & 0x00F0) >> 4];
+            c8->pc += 2;
+            break;
+        default:
+            printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+            break;
+        }
+        break;
+    }
+    case 0xA000:
+        c8->I = c8->opcode & 0x0FFF;
+        c8->pc += 2;
+        break;
+    case 0xC000:
+        c8->V[(c8->opcode & 0x0F00) >> 8] = (rand() & 0xFF) & (c8->opcode & 0x00FF);
+        c8->pc += 2;
+        break;
+    case 0xD000: {
+        unsigned char x      = c8->V[(c8->opcode & 0x0F00) >> 8];
+        unsigned char y      = c8->V[(c8->opcode & 0x00F0) >> 4];
+        unsigned char height = c8->opcode & 0x000F;
+        unsigned char pixel;
+
+        c8->V[0xF] = 0;
+        for (int y_line = 0; y_line < height; y_line += 1) {
+            pixel = c8->memory[c8->I + y_line];
+            for (int x_line = 0; x_line < 8; x_line += 1) {
+                if ((pixel & (0x80 >> x_line)) != 0) {
+                    unsigned short coord = (y + y_line) * 64 + x + x_line;
+                    if (c8->gfx[coord] == 1)
+                        c8->V[0xF] = 1;
+
+                    c8->gfx[coord] ^= 1;
+                }
+            }
+        }
+        c8->draw = 1;
+        c8->pc += 2;
+        break;
+    }
+
+    default:
+        printf("Unknown opcode: 0x%X at 0x%X\n", c8->opcode, c8->pc);
+        break;
+    }
+}
+
+void chip8_exit(CHIP8 *c8) {
+}
+
+unsigned char *chip8_program_load(size_t *buffer_size) {
+    struct stat    sb;
+    unsigned char *buffer;
+
+    int fd = open("programs/MAZE", O_RDONLY);
+    if (fd == -1) {
+        perror("open");
+        return NULL;
+    }
+
+    if (fstat(fd, &sb) == -1) {
+        perror("fstat");
+        return NULL;
+    }
+
+    buffer       = mmap(NULL, sb.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    *buffer_size = sb.st_size;
+
+    close(fd);
+
+    return buffer;
 }

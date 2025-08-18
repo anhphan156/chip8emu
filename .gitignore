@@ -2,3 +2,5 @@
 .envrc
 chip8
 build
+result
+leak.txt
