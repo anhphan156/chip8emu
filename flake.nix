@@ -1,8 +1,17 @@
 {
-  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-  outputs = {nixpkgs, ...}: let
+  inputs = {
+    nixgl.url = "github:nix-community/nixGL";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+  };
+
+  outputs = {nixpkgs, ...} @ inputs: let
     system = "x86_64-linux";
-    pkgs = import nixpkgs {inherit system;};
+    pkgs = import nixpkgs {
+      inherit system;
+      overlays = [
+        inputs.nixgl.overlay
+      ];
+    };
   in {
     packages.${system}.default = let
       raylib-web = pkgs.stdenv.mkDerivation {
@@ -47,6 +56,7 @@
       };
     devShells.${system}.default = pkgs.mkShell {
       packages = with pkgs; [
+        nixgl.nixGLIntel
         gcc
         raylib
         emscripten
