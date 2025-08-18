@@ -23,7 +23,7 @@ int main() {
     chip8_init(&c8);
 
     InitWindow(screen_width, screen_height, "CHIP8 Emulator");
-    SetTargetFPS(120);
+    SetTargetFPS(240);
 
     texture = LoadTextureFromImage((Image){.width = 64, .height = 32, .mipmaps = 1, .format = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE});
 
@@ -53,6 +53,23 @@ int main() {
 }
 
 void update_frame() {
+    c8.key[0]   = IsKeyDown(KEY_X);
+    c8.key[1]   = IsKeyDown(KEY_ONE);
+    c8.key[2]   = IsKeyDown(KEY_TWO);
+    c8.key[3]   = IsKeyDown(KEY_THREE);
+    c8.key[4]   = IsKeyDown(KEY_Q);
+    c8.key[5]   = IsKeyDown(KEY_W);
+    c8.key[6]   = IsKeyDown(KEY_E);
+    c8.key[7]   = IsKeyDown(KEY_A);
+    c8.key[8]   = IsKeyDown(KEY_S);
+    c8.key[9]   = IsKeyDown(KEY_D);
+    c8.key[0xA] = IsKeyDown(KEY_Z);
+    c8.key[0xB] = IsKeyDown(KEY_C);
+    c8.key[0xC] = IsKeyDown(KEY_FOUR);
+    c8.key[0xD] = IsKeyDown(KEY_R);
+    c8.key[0xE] = IsKeyDown(KEY_F);
+    c8.key[0xF] = IsKeyDown(KEY_V);
+
     chip8_emulate(&c8);
 
     BeginDrawing();

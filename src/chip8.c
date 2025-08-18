@@ -84,12 +84,13 @@ void chip8_decode(CHIP8 *c8) {
         switch (c8->opcode) {
         case 0x00E0:
             memset(c8->gfx, 0, sizeof(c8->gfx));
+            c8->draw = 1;
             c8->pc += 2;
             break;
 
         case 0x00EE:
-            c8->pc = c8->stack[c8->sp];
             c8->sp -= 1;
+            c8->pc = c8->stack[c8->sp];
             break;
 
         default:
@@ -168,23 +169,25 @@ void chip8_decode(CHIP8 *c8) {
             break;
 
         case 0x0004: {
-            int s = *VX + *VY;
-
-            if (s > 255)
+            if (*VY > (0xFF - *VX)) {
                 c8->V[0xF] = 1;
+            } else {
+                c8->V[0xF] = 0;
+            }
 
-            *VX = s & 0xFF;
+            *VX += *VY;
             c8->pc += 2;
             break;
         }
 
         case 0x0005: {
-            int s = *VX - *VY;
-
-            if (s > 0)
+            if (*VY > *VX) {
+                c8->V[0xF] = 0;
+            } else {
                 c8->V[0xF] = 1;
+            }
 
-            *VX = s & 0xFF;
+            *VX -= *VY;
             c8->pc += 2;
             break;
         }
@@ -196,18 +199,19 @@ void chip8_decode(CHIP8 *c8) {
             break;
 
         case 0x0007: {
-            int s = *VY - *VX;
-
-            if (s > 0)
+            if (*VX > *VY) {
+                c8->V[0xF] = 0;
+            } else {
                 c8->V[0xF] = 1;
+            }
 
-            *VX = s & 0xFF;
+            *VX = *VY - *VX;
             c8->pc += 2;
             break;
         }
 
         case 0x000E:
-            c8->V[0xF] = *VX & 0x80;
+            c8->V[0xF] = *VX >> 7;
             *VX <<= 1;
             c8->pc += 2;
             break;
@@ -234,7 +238,7 @@ void chip8_decode(CHIP8 *c8) {
         break;
 
     case 0xB000:
-        c8->pc = c8->opcode & 0x0FFF + c8->V[0];
+        c8->pc = (c8->opcode & 0x0FFF) + c8->V[0];
         break;
 
     case 0xC000:
@@ -269,10 +273,18 @@ void chip8_decode(CHIP8 *c8) {
     case 0xE000: {
         switch (c8->opcode & 0x00FF) {
         case 0x009E:
+            if (c8->key[c8->V[(c8->opcode & 0x0F00) >> 8]] == 1) {
+                c8->pc += 4;
+                break;
+            }
             c8->pc += 2;
             break;
 
         case 0x00A1:
+            if (c8->key[c8->V[(c8->opcode & 0x0F00) >> 8]] == 0) {
+                c8->pc += 4;
+                break;
+            }
             c8->pc += 2;
             break;
 
@@ -284,8 +296,73 @@ void chip8_decode(CHIP8 *c8) {
     }
 
     case 0xF000: {
+        unsigned char *VX = c8->V + ((c8->opcode & 0x0F00) >> 8);
+
         switch (c8->opcode & 0x00FF) {
         case 0x0007:
+            *VX = c8->delay_timer;
+            c8->pc += 2;
+            break;
+
+        case 0x000A: {
+            int key_press = 0;
+            for (int i = 0; i < 16; i += 1) {
+                if (c8->key[i] != 0) {
+                    *VX       = i;
+                    key_press = 1;
+                }
+            }
+
+            if (!key_press)
+                return;
+
+            c8->pc += 2;
+            break;
+        }
+
+        case 0x0015:
+            c8->delay_timer = *VX;
+            c8->pc += 2;
+            break;
+
+        case 0x0018:
+            c8->sound_timer = *VX;
+            c8->pc += 2;
+            break;
+
+        case 0x001E:
+            // if (c8->I + *VX > 0xFFF) {
+            //     c8->V[0xF] = 1;
+            // } else {
+            //     c8->V[0xF] = 0;
+            // }
+            c8->I += *VX;
+            c8->pc += 2;
+            break;
+
+        case 0x0029:
+            c8->I = *VX * 0x5;
+            c8->pc += 2;
+            break;
+
+        case 0x0033:
+            c8->memory[c8->I + 0] = *VX / 100;
+            c8->memory[c8->I + 1] = (*VX / 10) % 10;
+            c8->memory[c8->I + 2] = (*VX % 100) % 10;
+            c8->pc += 2;
+            break;
+
+        case 0x0055:
+            for (int i = 0; i <= ((c8->opcode & 0x0F00) >> 8); i += 1) {
+                c8->memory[c8->I + i] = c8->V[i];
+            }
+            c8->pc += 2;
+            break;
+
+        case 0x0065:
+            for (int i = 0; i <= ((c8->opcode & 0x0F00) >> 8); i += 1) {
+                c8->V[i] = c8->memory[c8->I + i];
+            }
             c8->pc += 2;
             break;
 
@@ -309,7 +386,7 @@ unsigned char *chip8_program_load(size_t *buffer_size) {
     struct stat    sb;
     unsigned char *buffer;
 
-    int fd = open("programs/MAZE", O_RDONLY);
+    int fd = open("programs/UFO", O_RDONLY);
     if (fd == -1) {
         perror("open");
         return NULL;
