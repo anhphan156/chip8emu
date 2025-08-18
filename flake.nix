@@ -45,10 +45,10 @@
         buildPhase = ''
           export PATH=${pkgs.emscripten}/bin:$PATH
           export C_INCLUDE_PATH=${pkgs.raylib}/include
-          emcc -c -DPLATFORM_WEB -o main.o src/main.c
+          emcc -c -DPLATFORM_WEB -o main.o src/main.c -s EXPORTED_FUNCTIONS="['_switch_rom']"
           emcc -c -DPLATFORM_WEB -o chip8.o src/chip8.c
           mkdir -p game
-          emcc -o game/index.html -0 -s FORCE_FILESYSTEM=1 -s USE_GLFW=3 --shell-file ./minshell.html --preload-file ./programs --preload-file ./shaders_es ${raylib-web} main.o chip8.o
+          emcc -o game/index.html -0 -s FORCE_FILESYSTEM=1 -s USE_GLFW=3 -s EXPORTED_RUNTIME_METHODS="['cwrap']" --shell-file ./minshell.html --preload-file ./programs --preload-file ./shaders_es ${raylib-web} main.o chip8.o
         '';
         installPhase = ''
           cp -r game $out

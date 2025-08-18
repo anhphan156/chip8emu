@@ -28,9 +28,9 @@ unsigned char chip8_fontset[80] = {
 };
 
 void           chip8_decode(CHIP8 *);
-unsigned char *chip8_program_load(size_t *);
+unsigned char *chip8_program_load(const char *, size_t *);
 
-void chip8_init(CHIP8 *c8) {
+void chip8_init(CHIP8 *c8, const char *rom_name) {
     c8->pc     = 0x200;
     c8->opcode = 0;
     c8->I      = 0;
@@ -55,7 +55,7 @@ void chip8_init(CHIP8 *c8) {
 
     // load program
     size_t         buffer_size;
-    unsigned char *source = chip8_program_load(&buffer_size);
+    unsigned char *source = chip8_program_load(rom_name, &buffer_size);
     if (buffer_size > 4096 - 512) {
         printf("Program is larger than memory");
     }
@@ -382,11 +382,11 @@ void chip8_decode(CHIP8 *c8) {
 void chip8_exit(CHIP8 *c8) {
 }
 
-unsigned char *chip8_program_load(size_t *buffer_size) {
+unsigned char *chip8_program_load(const char *rom_name, size_t *buffer_size) {
     struct stat    sb;
     unsigned char *buffer;
 
-    int fd = open("programs/UFO", O_RDONLY);
+    int fd = open(rom_name, O_RDONLY);
     if (fd == -1) {
         perror("open");
         return NULL;

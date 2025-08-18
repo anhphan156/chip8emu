@@ -2,6 +2,7 @@
 #include <raylib.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #ifdef PLATFORM_WEB
@@ -9,21 +10,25 @@
 #include <emscripten/html5.h>
 #endif
 
+#define FPS 240
+
 CHIP8   c8;
 Shader  shader;
 Texture texture;
 
-const int screen_width  = 1280;
-const int screen_height = 640;
+const int     screen_width  = 1280;
+const int     screen_height = 640;
+char          rom_name[512];
+unsigned char switch_rom_interrupt = 0;
 
 void update_frame();
 
 int main() {
     srand((unsigned int)time(NULL));
-    chip8_init(&c8);
+    chip8_init(&c8, "programs/MAZE");
 
     InitWindow(screen_width, screen_height, "CHIP8 Emulator");
-    SetTargetFPS(240);
+    SetTargetFPS(FPS);
 
     texture = LoadTextureFromImage((Image){.width = 64, .height = 32, .mipmaps = 1, .format = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE});
 
@@ -34,7 +39,7 @@ int main() {
     double w, h;
     emscripten_get_element_css_size("#canvas", &w, &h);
     emscripten_set_canvas_element_size("#canvas", (int)w, (int)h);
-    emscripten_set_main_loop(update_frame, 0, 1);
+    emscripten_set_main_loop(update_frame, FPS, 1);
 #else
     shader = LoadShader(NULL, "shaders/color.fs");
     while (!WindowShouldClose()) {
@@ -70,6 +75,11 @@ void update_frame() {
     c8.key[0xE] = IsKeyDown(KEY_F);
     c8.key[0xF] = IsKeyDown(KEY_V);
 
+    if (switch_rom_interrupt) {
+        chip8_init(&c8, rom_name);
+        switch_rom_interrupt = 0;
+    }
+
     chip8_emulate(&c8);
 
     BeginDrawing();
@@ -83,3 +93,12 @@ void update_frame() {
     EndShaderMode();
     EndDrawing();
 }
+
+#ifdef PLATFORM_WEB
+EMSCRIPTEN_KEEPALIVE
+void switch_rom(const char *new_rom_name) {
+    strcpy(rom_name, new_rom_name);
+    rom_name[sizeof(rom_name) - 1] = 0;
+    switch_rom_interrupt           = 1;
+}
+#endif

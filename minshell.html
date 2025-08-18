@@ -64,7 +64,15 @@
     <body>
         <canvas class=emscripten id=canvas oncontextmenu=event.preventDefault() tabindex=-1></canvas>
         <p id="output" />
-        <script>
+		<select id="rom">
+			<option value="MAZE">Maze</option>
+			<option value="SIERPINSKI">Sierpinski</option>
+			<option value="PONG">Pong</option>
+			<option value="TETRIS">Tetris</option>
+		</select>
+		<button id="switch_rom_btn">Load</button>
+
+		<script>
             var Module = {
                 print: (function() {
                     var element = document.getElementById('output');
@@ -83,6 +91,14 @@
                     return canvas;
                 })()
             };
+
+			Module.onRuntimeInitialized = () => {
+				const c_switch_rom = Module.cwrap('switch_rom', 'void', ['string']);
+				document.getElementById('switch_rom_btn').addEventListener('click', () => {
+					const val = document.getElementById('rom').value;
+					c_switch_rom(`programs/${val}`);
+				});
+			}
         </script>
         {{{ SCRIPT }}}
     </body>
