@@ -61,6 +61,7 @@
         raylib
         emscripten
         valgrind
+        llvmPackages.clang-tools
       ];
     };
   };
